@@ -16,7 +16,7 @@ export function registerAuthRoutes(
           .trim(),
         password = String(req.body.password || "");
       const q = await pool.query(
-        "SELECT * FROM users WHERE LOWER(email)=$1 AND is_active=TRUE",
+        "SELECT id,email,name,role,password_hash FROM dbo.users WHERE LOWER(email)=@p1 AND is_active=1",
         [username],
       );
       if (
@@ -26,7 +26,7 @@ export function registerAuthRoutes(
         return res.status(401).json({ error: "Invalid username or password" });
       const token = crypto.randomBytes(32).toString("hex");
       await pool.query(
-        "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '7 days')",
+        "INSERT INTO dbo.sessions(token_hash,user_id,expires_at) VALUES(@p1,@p2,DATEADD(day,7,SYSUTCDATETIME()))",
         [hash(token), q.rows[0].id],
       );
       res.cookie("shuttle_session", token, {
@@ -50,7 +50,7 @@ export function registerAuthRoutes(
     "/api/auth/logout",
     auth,
     wrap(async (req, res) => {
-      await pool.query("DELETE FROM sessions WHERE token_hash=$1", [
+      await pool.query("DELETE FROM dbo.sessions WHERE token_hash=@p1", [
         hash(req.cookies.shuttle_session),
       ]);
       res.clearCookie("shuttle_session");
@@ -58,3 +58,4 @@ export function registerAuthRoutes(
     }),
   );
 }
+

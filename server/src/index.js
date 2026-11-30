@@ -26,7 +26,7 @@ const auth = wrap(async (req, res, next) => {
   const token = req.cookies.shuttle_session;
   if (!token) return res.status(401).json({ error: "Please sign in" });
   const q = await pool.query(
-    'SELECT u.id,u.email AS username,u.name AS "displayName",u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.is_active=TRUE',
+    'SELECT u.id,u.email AS username,u.name AS "displayName",u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=@p1 AND s.expires_at>SYSUTCDATETIME() AND u.is_active=1',
     [hash(token)],
   );
   if (!q.rowCount) return res.status(401).json({ error: "Session expired" });
@@ -63,7 +63,7 @@ const port = Number(process.env.PORT || 4000);
 async function startServer() {
   try {
     await pool.query(
-      "INSERT INTO shuttle_state(id, status) VALUES (1, 'At Stop') ON CONFLICT (id) DO NOTHING",
+      "IF NOT EXISTS (SELECT 1 FROM dbo.shuttle_state WITH (UPDLOCK, HOLDLOCK) WHERE id=1) INSERT INTO dbo.shuttle_state(id,status) VALUES (1,'At Stop')",
     );
 
     console.log("Shuttle status initialized");
@@ -79,3 +79,4 @@ async function startServer() {
 }
 
 startServer();
+
