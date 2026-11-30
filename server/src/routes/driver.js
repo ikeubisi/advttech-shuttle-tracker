@@ -5,7 +5,7 @@ export function registerDriverRoutes(app, { auth, role, wrap, pool }) {
   app.post(
     "/api/driver/location",
     auth,
-    role("driver", "admin"),
+    role("driver"),
     wrap(async (req, res) => {
       const { lat, lng, accuracy } = req.body;
       if (
@@ -182,7 +182,7 @@ export function registerDriverRoutes(app, { auth, role, wrap, pool }) {
   app.post(
     "/api/driver/status",
     auth,
-    role("driver", "admin"),
+    role("driver"),
     wrap(async (req, res) => {
       const allowed = ["On Route", "At Stop", "Delayed", "Out of Service"];
       if (!allowed.includes(req.body.status))

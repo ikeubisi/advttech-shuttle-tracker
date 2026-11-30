@@ -1,7 +1,7 @@
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerOverviewRoutes } from "./routes/overview.js";
 import { registerDriverRoutes } from "./routes/driver.js";
-import { registerAdminRoutes } from "./routes/admin.js";
+
 import { getBoardingOverview } from "./boarding-overview.js";
 import { boardingRouter } from "./boarding-routes.js";
 import "dotenv/config";
@@ -42,7 +42,7 @@ const role =
 registerAuthRoutes(app, { auth, wrap, pool, hash, rateLimit, bcrypt, crypto });
 registerOverviewRoutes(app, { auth, wrap, pool, getBoardingOverview });
 registerDriverRoutes(app, { auth, role, wrap, pool });
-registerAdminRoutes(app, { auth, role, wrap, pool, bcrypt, boardingRouter });
+app.use("/api/passenger", auth, boardingRouter);
 const clientDist = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../client/dist",

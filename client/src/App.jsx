@@ -3,7 +3,7 @@ import { api } from "./services/api.js";
 import Login from "./pages/Login.jsx";
 import Passenger from "./pages/passenger/Passenger.jsx";
 import Driver from "./pages/driver/Driver.jsx";
-import Admin from "./pages/admin/Admin.jsx";
+
 import Topbar from "./components/Topbar.jsx";
 export default function App() {
   const [user, setUser] = useState(undefined);
@@ -37,13 +37,20 @@ export default function App() {
   if (user === undefined)
     return <div className="loading">Loading Shuttle Tracker...</div>;
   if (!user) return <Login onLogin={setUser} />;
+
+  if (!["driver", "passenger"].includes(user.role)) {
+    return (
+      <div className="app">
+        <Topbar user={user} onLogout={logout} />
+        <p className="notice">Access not assigned. Contact company IT.</p>
+      </div>
+    );
+  }
   return (
     <div className="app">
       <Topbar user={user} onLogout={logout} />
       {error && <p className="notice">{error}</p>}
-      {user.role === "admin" ? (
-        <Admin data={data} reload={reload} currentUser={user} />
-      ) : user.role === "driver" ? (
+      {user.role === "driver" ? (
         <Driver data={data} reload={reload} />
       ) : (
         <Passenger data={data} reload={reload} />
