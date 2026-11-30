@@ -1,0 +1,43 @@
+﻿import "dotenv/config";
+import sql from "mssql";
+
+const config = {
+  server: process.env.SQL_SERVER || "127.0.0.1",
+  port: Number(process.env.SQL_PORT || 1433),
+  database: process.env.SQL_DATABASE,
+  user: process.env.SQL_USER,
+  password: process.env.SQL_PASSWORD,
+
+  options: {
+    encrypt: true,
+    trustServerCertificate:
+      process.env.SQL_TRUST_CERTIFICATE === "true",
+    useUTC: true
+  },
+
+  pool: {
+    max: 10,
+    min: 0,
+    idleTimeoutMillis: 30000
+  },
+
+  connectionTimeout: 15000,
+  requestTimeout: 30000
+};
+
+let connectionPromise;
+
+export function getSqlPool() {
+  if (!connectionPromise) {
+    connectionPromise = new sql.ConnectionPool(config)
+      .connect()
+      .catch(error => {
+        connectionPromise = undefined;
+        throw error;
+      });
+  }
+
+  return connectionPromise;
+}
+
+export { sql };

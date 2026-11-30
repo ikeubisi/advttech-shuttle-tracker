@@ -55,3 +55,5 @@ client/assets/
 
 # Legacy root icon
 client/icon.png
+
+!server/.env.mssql.example
