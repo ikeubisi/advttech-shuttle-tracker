@@ -21,7 +21,7 @@ export function registerDriverRoutes(app, { auth, role, wrap, pool }) {
         await client.query("BEGIN");
 
         await client.query(
-          "INSERT INTO locations(user_id,lat,lng,accuracy) VALUES($1,$2,$3,$4)",
+          "INSERT INTO locations(user_id,lat,lng,accuracy) VALUES(@p1,@p2,@p3,@p4)",
           [req.user.id, lat, lng, Number.isFinite(accuracy) ? accuracy : null],
         );
 
@@ -35,7 +35,7 @@ export function registerDriverRoutes(app, { auth, role, wrap, pool }) {
         await client.query("ROLLBACK");
         throw error;
       } finally {
-        client.release();
+        await client.release();
       }
     }),
   );
@@ -51,9 +51,7 @@ export function registerDriverRoutes(app, { auth, role, wrap, pool }) {
 
         const shuttleResult = await client.query(
           `SELECT id
-         FROM shuttles
-         WHERE driver_id=$1
-         FOR UPDATE`,
+         FROM shuttles WITH (UPDLOCK, HOLDLOCK) WHERE driver_id=@p1`,
           [req.user.id],
         );
 
@@ -80,7 +78,7 @@ export function registerDriverRoutes(app, { auth, role, wrap, pool }) {
         await client.query("ROLLBACK");
         throw error;
       } finally {
-        client.release();
+        await client.release();
       }
     }),
   );
@@ -96,9 +94,7 @@ export function registerDriverRoutes(app, { auth, role, wrap, pool }) {
 
         const shuttleResult = await client.query(
           `SELECT id
-         FROM shuttles
-         WHERE driver_id=$1
-         FOR UPDATE`,
+         FROM shuttles WITH (UPDLOCK, HOLDLOCK) WHERE driver_id=@p1`,
           [req.user.id],
         );
 
@@ -153,12 +149,13 @@ export function registerDriverRoutes(app, { auth, role, wrap, pool }) {
 
         const confirmed = await client.query(
           `UPDATE shuttle_stop_visits
-         SET driver_confirmed_at=now()
-         WHERE id=$1
+         SET driver_confirmed_at=SYSUTCDATETIME()
+         OUTPUT INSERTED.driver_confirmed_at
+         WHERE id=@p1
            AND driver_confirmed_at IS NULL
            AND departed_at IS NULL
            AND completed_at IS NULL
-         RETURNING driver_confirmed_at`,
+         `,
           [state.visitId],
         );
 
@@ -178,7 +175,7 @@ export function registerDriverRoutes(app, { auth, role, wrap, pool }) {
         await client.query("ROLLBACK");
         throw error;
       } finally {
-        client.release();
+        await client.release();
       }
     }),
   );
@@ -190,7 +187,7 @@ export function registerDriverRoutes(app, { auth, role, wrap, pool }) {
       const allowed = ["On Route", "At Stop", "Delayed", "Out of Service"];
       if (!allowed.includes(req.body.status))
         return res.status(400).json({ error: "Invalid status" });
-      await pool.query("UPDATE shuttle_state SET status=$1 WHERE id=1", [
+      await pool.query("UPDATE shuttle_state SET status=@p1 WHERE id=1", [
         req.body.status,
       ]);
       res.json({ ok: true });

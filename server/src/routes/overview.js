@@ -7,19 +7,19 @@ export function registerOverviewRoutes(
     auth,
     wrap(async (req, res) => {
       const [route, stops, departures, status, location] = await Promise.all([
-        pool.query("SELECT * FROM routes ORDER BY id LIMIT 1"),
+        pool.query("SELECT TOP (1) * FROM routes ORDER BY id"),
         pool.query("SELECT * FROM stops ORDER BY stop_order"),
         pool.query("SELECT * FROM departures ORDER BY departure_time"),
         pool.query("SELECT status FROM shuttle_state WHERE id=1"),
         pool.query(
-          `SELECT l.lat, l.lng, l.accuracy, l.created_at AS "updatedAt"
+          `SELECT TOP (1) l.lat, l.lng, l.accuracy, l.created_at AS "updatedAt"
 FROM locations l
 JOIN shuttles s ON s.driver_id = l.user_id
 WHERE s.id = (
-  SELECT id FROM shuttles ORDER BY id LIMIT 1
+  SELECT TOP (1) id FROM shuttles ORDER BY id
 )
 ORDER BY l.created_at DESC, l.id DESC
-LIMIT 1`,
+`,
         ),
       ]);
       const gps = location.rows[0] || null;
