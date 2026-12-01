@@ -9,11 +9,7 @@ export default function Topbar({ user, onLogout }) {
       </div>
       <div className="profile">
         <UserCircle size={25} />{" "}
-        {user.role === "admin"
-          ? "Shuttle Administrator"
-          : user.role === "driver"
-            ? "Driver"
-            : "Passenger"}{" "}
+        {user.role === "driver" ? "Driver" : "Passenger"}{" "}
         <button onClick={onLogout} title="Sign out">
           <LogOut size={17} />
         </button>

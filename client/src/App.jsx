@@ -20,10 +20,15 @@ export default function App() {
       setError("");
     } catch (e) {
       setError(e.message);
+
+      if (e.status === 401 || e.status === 403) {
+        setData(null);
+        setUser(null);
+      }
     }
   }
   useEffect(() => {
-    if (!user) return;
+    if (!user || !["driver", "passenger"].includes(user.role)) return;
     reload();
     const id = setInterval(reload, 5000);
     return () => clearInterval(id);
@@ -31,12 +36,17 @@ export default function App() {
   async function logout() {
     try {
       await api("/auth/logout", { method: "POST" });
-    } catch {}
+    } catch (e) {
+      setError(e.message);
+      return;
+    }
+
+    setData(null);
     setUser(null);
   }
   if (user === undefined)
     return <div className="loading">Loading Shuttle Tracker...</div>;
-  if (!user) return <Login onLogin={setUser} />;
+  if (!user) return <Login />;
 
   if (!["driver", "passenger"].includes(user.role)) {
     return (

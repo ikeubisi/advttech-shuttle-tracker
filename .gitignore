@@ -1,4 +1,4 @@
-﻿# Dependencies
+# Dependencies
 node_modules/
 **/node_modules/
 
@@ -57,3 +57,5 @@ client/assets/
 client/icon.png
 
 !server/.env.mssql.example
+
+!server/.env.azure.example

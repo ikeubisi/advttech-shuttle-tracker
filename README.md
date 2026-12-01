@@ -1,137 +1,122 @@
-# ADvTECH Shuttle Tracker
+# ADvTECH Shuttle Tracker - Company Integration
 
-A web-based shuttle management and tracking application supporting passenger, driver, and administrator workflows.
+## Architecture
 
-## Overview
+- Users access the application through a web browser.
+- Frontend: React and Vite.
+- Backend: Node.js and Express.
+- Identity: Microsoft Entra ID.
+- Database: Microsoft SQL Server / Azure SQL Database.
+- Proposed hosting: Azure App Service.
+- Development: Visual Studio Code, Git and GitHub.
 
-ADvTECH Shuttle Tracker provides a centralized interface for managing shuttle operations, monitoring trips, recording arrivals and departures, and viewing shuttle GPS information.
+## Access Management
 
-Users access the application through a web browser, with interfaces tailored to their assigned roles.
+There is no separate admin website or local password login.
 
-## Technology Stack
+Company IT assigns one of the following Entra application roles:
 
-| Component | Technology |
-|---|---|
-| Frontend | React, Vite, JavaScript |
-| Backend | Node.js, Express |
-| Database | PostgreSQL |
-| Maps | Leaflet, OpenStreetMap |
-| Development | Visual Studio Code, Git, GitHub |
-| Deployment | Cloud-hosted web application |
+- Shuttle.Driver
+- Shuttle.Passenger
 
-## Application Features
+Users with neither role or both roles are denied access.
 
-### Passenger
-- View shuttle information and available routes.
-- Access departure and arrival information.
-- View reported shuttle GPS positions.
+Local operational user records use Entra tenant and object
+identifiers. Existing accounts are never linked by email alone.
 
-### Driver
-- Access assigned shuttle operations.
-- Share GPS location with browser permission.
-- Manage supported arrival and departure workflows.
+Driver-to-shuttle assignments remain operational database
+records and require an approved company management process.
 
-### Administrator
-- Access the administrative dashboard.
-- Manage supported user accounts.
-- Monitor shuttle operations and related information.
+## Microsoft Entra Configuration
 
-## Project Structure
+Company IT must:
 
-```text
-client/             React frontend
-  src/components/   Shared interface components
-  src/pages/        Passenger, driver and admin pages
-  src/services/     Frontend API communication
+1. Confirm Microsoft Entra ID is the approved identity provider.
+2. Create a single-tenant web application registration.
+3. Configure the application roles.
+4. Require user assignment on the enterprise application.
+5. Register the HTTPS callback:
+   https://COMPANY_HOST/api/auth/callback
+6. Register http://localhost:4001/api/auth/callback for
+   an approved development environment if required.
+7. Supply the tenant ID and application client ID.
+8. Configure the client credential securely.
+9. Apply organizational MFA and Conditional Access policies.
 
-server/             Node.js backend
-  src/routes/       API endpoints
-  src/services/     Application business logic
-  src/database/     Database-related modules
-  migrations/       Database schema changes
+Do not commit secrets to Git.
 
-README.md           Project documentation
-package.json        Root project scripts
-```
+## Database
+
+Use the reviewed scripts in server/migrations/mssql
+in numeric order for a new database only.
+
+The initial data contains development route and schedule
+information. Verify these values before production use.
+
+Production migration requires a reviewed backup,
+data mapping and deployment plan.
+
+Historical password columns remain for schema compatibility.
+They are not used for application authentication.
+Existing password hashes and legacy sessions must be removed
+under an approved migration and retention plan.
+
+## Azure Deployment
+
+- Enable a system-assigned managed identity on App Service.
+- Configure Azure SQL Microsoft Entra authentication.
+- Create a database user for the managed identity.
+- Grant only the permissions required by the application.
+- Use encrypted database connections.
+- Configure private networking and firewall restrictions.
+- Store the Entra client credential in an approved secret store.
+- Use server/.env.azure.example as a configuration reference.
+- Enforce HTTPS.
+
+The current sign-in transaction store is process-local.
+Use a single application instance until a shared,
+secure transaction store is implemented and tested.
+
+Application sessions expire after 30 minutes.
+Immediate directory revocation is not yet implemented.
 
 ## Local Development
 
-### Prerequisites
+Install dependencies:
 
-- Node.js 22 or later
-- PostgreSQL
-- npm
+npm --prefix server ci
+npm --prefix client ci
 
-### Installation
+Build:
 
-```powershell
-npm install
-npm --prefix client install
-npm --prefix server install
-Copy-Item server/.env.example server/.env
-```
+npm --prefix client run build
 
-Configure the local `server/.env` file with the appropriate database connection and application settings.
+Configure server/.env using server/.env.example.
 
-Never commit credentials or production secrets to Git.
+Start:
 
-### Database Setup
+npm start
 
-Database migrations require technical review before use. The included scripts do not yet define a complete schema compatible with all application routes. Do not run them against production.
+Use http://localhost:4001.
 
-```powershell
-# Migration requires schema reconciliation before execution
-```
+Without company Entra configuration, sign-in is disabled.
 
-For a new database only, where appropriate:
+## Verification and Handover
 
-```powershell
-# Seed only after database schema compatibility is confirmed
-```
+Run all server test-*.mjs files against the designated
+local development and isolated API test databases.
 
-Do not seed an existing production database without reviewing the script and its effects.
+Before production deployment, complete:
 
-### Start the Application
+- Actual Entra sign-in and role assignment tests.
+- Identity lifecycle and session revocation tests.
+- Azure managed identity connectivity tests.
+- Application security and authorization review.
+- Content Security Policy and proxy configuration review.
+- Physical GPS and mobile browser testing.
+- POPIA and location-data retention review.
+- Backup, monitoring and recovery verification.
+- Operational driver assignment process.
+- Company IT deployment approval.
 
-```powershell
-npm run dev
-```
-
-The frontend development server normally runs at `http://localhost:5173`.
-
-## GPS and Mapping
-
-Driver GPS updates rely on browser geolocation permissions. Mobile devices generally require HTTPS for geolocation outside localhost.
-
-Browser background restrictions may interrupt GPS updates. Map tiles require network access unless an approved offline tile service is configured.
-
-The application distinguishes recent GPS updates from unavailable or outdated location information.
-
-Route coordinates and schedules must be verified against operational data before relying on them.
-
-## Security and Operational Considerations
-
-- Protect database credentials and environment variables.
-- Use HTTPS in production.
-- Apply appropriate authentication and authorization controls.
-- Follow organizational location-tracking and privacy policies.
-- Review account recovery procedures before production use.
-- Verify database migrations and backup procedures.
-
-## Technical Review
-
-The repository includes application source code, database migration scripts, and backend tests for technical assessment.
-
-Reviewers should verify dependency security, database compatibility, role-based access controls, GPS behavior, and deployment configuration before making production changes.
-
-### Database Schema Compatibility
-
-The application currently relies on an existing PostgreSQL schema.
-
-The included migration and seed scripts require reconciliation with the current application queries before they can be used for a fresh installation. In particular, the authentication routes expect `email`, `name`, and `is_active` columns, while the existing migration creates `username` and `display_name`.
-
-The application also references operational tables including `shuttles`, `trips`, and `passenger_boardings` that are not fully defined by the included migration scripts.
-
-Before deploying a new environment, verify the complete database schema, required constraints, and migration order.
-
-Do not execute migrations or seed scripts against a production database without a reviewed backup and deployment plan.
+The existing Render deployment is separate from this branch.

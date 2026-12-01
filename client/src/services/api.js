@@ -1,4 +1,4 @@
-﻿export async function api(url, options = {}) {
+export async function api(url, options = {}) {
   const r = await fetch("/api" + url, {
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
@@ -7,7 +7,11 @@
 
   const data = await r.json().catch(() => ({}));
 
-  if (!r.ok) throw Error(data.error || "Request failed");
+    if (!r.ok) {
+    const error = new Error(data.error || "Request failed");
+    error.status = r.status;
+    throw error;
+  }
 
   return data;
 }
