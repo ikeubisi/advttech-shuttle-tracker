@@ -407,6 +407,40 @@ try {
       ]);
     }
 
+    // Commit valid destination GPS without confirming arrival.
+    await client.query("COMMIT");
+
+    const prematureExit = await post(
+      "/api/passenger/exit",
+      passenger.token,
+      {
+        lat: destination.lat,
+        lng: destination.lng,
+        accuracy: 5,
+        timestamp: Date.now()
+      }
+    );
+
+    assert.equal(prematureExit.status, 409);
+
+    assert.equal(
+      prematureExit.body.error,
+      "Destination arrival has not been confirmed"
+    );
+
+    const stillOnboard = await pool.query(`
+      SELECT COUNT(*) AS count
+      FROM dbo.passenger_boardings
+      WHERE trip_key=@p1 AND exited_at IS NULL
+    `, [`trip-${tripId}`]);
+
+    assert.equal(Number(stillOnboard.rows[0].count), 2);
+
+    console.log("PASS: Exit blocked before verified arrival");
+    console.log("PASS: Both passenger records preserved");
+
+    await client.query("BEGIN");
+
     const arrival = await processStopArrival(client, 1);
 
     console.log("Destination arrival:", arrival);

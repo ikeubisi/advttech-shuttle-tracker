@@ -247,7 +247,7 @@ boardingRouter.post("/board", passengerOnly, asyncHandler(async (req, res, next)
       });
     }
 
-    next(error);
+    throw error;
   } finally {
     await client.release();
   }
@@ -324,6 +324,34 @@ boardingRouter.post("/exit", passengerOnly, asyncHandler(async (req, res, next) 
       });
     }
 
+    // Require a verified destination arrival for this exact trip.
+    const arrival = await client.query(
+      `SELECT TOP (1) v.id
+       FROM dbo.shuttle_stop_visits v WITH (UPDLOCK, HOLDLOCK)
+       JOIN dbo.trips t ON t.id=v.trip_id
+       WHERE v.shuttle_id=@p1
+         AND v.stop_id=@p2
+         AND CONCAT('trip-',t.id)=@p3
+         AND t.shuttle_id=v.shuttle_id
+         AND t.destination_stop_id=v.stop_id
+         AND t.ended_at IS NULL
+         AND v.arrived_at >= t.started_at
+         AND v.completed_at IS NULL
+         AND v.departed_at IS NULL`,
+      [
+        boarding.shuttle_id,
+        boarding.destination_stop_id,
+        boarding.trip_key
+      ]
+    );
+
+    if (arrival.rowCount !== 1) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        error: "Destination arrival has not been confirmed"
+      });
+    }
+
     const stop = await stopById(client, boarding.destination_stop_id);
     const shuttleGps = await latestShuttleGps(client, boarding.driver_id);
 
@@ -364,7 +392,18 @@ boardingRouter.post("/exit", passengerOnly, asyncHandler(async (req, res, next) 
     // Complete the trip only after the final passenger exits
     // and the shuttle has a recorded arrival at the destination.
     if (Number(remaining.rows[0].count) === 0) {
-      await completeTripAtDestination(client, boarding.shuttle_id);
+      const completion = await completeTripAtDestination(
+        client,
+        boarding.shuttle_id
+      );
+
+      if (!completion.completed) {
+        await client.query("ROLLBACK");
+
+        return res.status(409).json({
+          error: "Trip completion could not be verified. Please retry."
+        });
+      }
     }
 
     await client.query("COMMIT");
@@ -385,7 +424,7 @@ boardingRouter.post("/exit", passengerOnly, asyncHandler(async (req, res, next) 
       });
     }
 
-    next(error);
+    throw error;
   } finally {
     await client.release();
   }

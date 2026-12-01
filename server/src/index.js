@@ -68,9 +68,15 @@ const port = Number(process.env.PORT || 4000);
 
 async function startServer() {
   try {
-    await pool.query(
-      "IF NOT EXISTS (SELECT 1 FROM dbo.shuttle_state WITH (UPDLOCK, HOLDLOCK) WHERE id=1) INSERT INTO dbo.shuttle_state(id,status) VALUES (1,'At Stop')",
+    const state = await pool.query(
+      "SELECT id FROM dbo.shuttle_state WHERE id=1"
     );
+
+    if (state.rowCount !== 1) {
+      throw new Error(
+        "Required shuttle state is missing. Apply database migrations."
+      );
+    }
 
     console.log("Shuttle status initialized");
 
