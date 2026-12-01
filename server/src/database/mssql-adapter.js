@@ -1,10 +1,30 @@
-﻿import { getSqlPool, sql } from "./mssql.js";
+import { getSqlPool, sql } from "./mssql.js";
 
 async function execute(connection, statement, values = []) {
     const request = new sql.Request(connection);
 
     values.forEach((value, index) => {
-        request.input(`p${index + 1}`, value);
+        const name = `p${index + 1}`;
+
+        if (value instanceof Date) {
+            request.input(name, sql.DateTime2(3), value);
+        } else if (typeof value === "number") {
+            if (!Number.isFinite(value)) {
+                throw new Error("Invalid numeric SQL parameter");
+            }
+
+            if (Number.isSafeInteger(value)) {
+                if (value >= -2147483648 && value <= 2147483647) {
+                    request.input(name, sql.Int, value);
+                } else {
+                    request.input(name, sql.BigInt, value);
+                }
+            } else {
+                request.input(name, sql.Float, value);
+            }
+        } else {
+            request.input(name, value);
+        }
     });
 
     const result = await request.query(statement);

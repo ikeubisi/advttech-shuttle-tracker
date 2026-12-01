@@ -10,7 +10,7 @@ export async function completeTripAtDestination(client, shuttleId) {
   // Caller must use BEGIN/COMMIT on this same client.
   // Serialize completion with passenger boarding.
   const shuttleLock = await client.query(
-    `SELECT id FROM shuttles WHERE id=$1 FOR UPDATE`,
+    `SELECT id FROM shuttles WITH (UPDLOCK, HOLDLOCK) WHERE id=@p1`,
     [id],
   );
 
@@ -37,15 +37,13 @@ export async function completeTripAtDestination(client, shuttleId) {
   const trip = trips[0];
 
   const visitResult = await client.query(
-    `SELECT id, stop_id, arrived_at
-     FROM shuttle_stop_visits
-     WHERE shuttle_id=$1
-       AND stop_id=$2
+    `SELECT TOP (1) id, stop_id, arrived_at
+     FROM shuttle_stop_visits WITH (UPDLOCK, HOLDLOCK)
+     WHERE shuttle_id=@p1
+       AND stop_id=@p2
        AND completed_at IS NULL
-       AND arrived_at >= $3
-     ORDER BY arrived_at DESC
-     LIMIT 1
-     FOR UPDATE`,
+       AND arrived_at >= @p3
+     ORDER BY arrived_at DESC`,
     [shuttleId, trip.destination_stop_id, trip.started_at],
   );
 
@@ -57,9 +55,9 @@ export async function completeTripAtDestination(client, shuttleId) {
   }
 
   const onboardResult = await client.query(
-    `SELECT COUNT(*)::int AS count
+    `SELECT COUNT(*) AS count
      FROM passenger_boardings
-     WHERE trip_key=$1
+     WHERE trip_key=@p1
        AND exited_at IS NULL`,
     [`trip-${trip.id}`],
   );
@@ -73,10 +71,10 @@ export async function completeTripAtDestination(client, shuttleId) {
 
   const result = await client.query(
     `UPDATE trips
-     SET ended_at=now()
-     WHERE id=$1
-       AND ended_at IS NULL
-     RETURNING id, ended_at`,
+     SET ended_at=SYSUTCDATETIME()
+     OUTPUT INSERTED.id, INSERTED.ended_at
+     WHERE id=@p1
+       AND ended_at IS NULL`,
     [trip.id],
   );
 

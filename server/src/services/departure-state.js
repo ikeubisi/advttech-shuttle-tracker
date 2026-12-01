@@ -9,7 +9,7 @@ export async function getDepartureState(client, shuttleId) {
 
   // Serialize updates for this shuttle to avoid conflicting readiness writes.
   const shuttleResult = await client.query(
-    "SELECT id FROM shuttles WHERE id=$1 FOR UPDATE",
+    "SELECT id FROM shuttles WITH (UPDLOCK, HOLDLOCK) WHERE id=@p1",
     [shuttleIdNumber],
   );
 
@@ -18,12 +18,10 @@ export async function getDepartureState(client, shuttleId) {
   }
 
   const visitResult = await client.query(
-    `SELECT *
-     FROM shuttle_stop_visits
-     WHERE shuttle_id=$1 AND completed_at IS NULL
-     ORDER BY arrived_at DESC
-     LIMIT 1
-     FOR UPDATE`,
+    `SELECT TOP (1) *
+     FROM shuttle_stop_visits WITH (UPDLOCK, HOLDLOCK)
+     WHERE shuttle_id=@p1 AND completed_at IS NULL
+     ORDER BY arrived_at DESC`,
     [shuttleIdNumber],
   );
 
@@ -36,11 +34,11 @@ export async function getDepartureState(client, shuttleId) {
   // Count distinct passengers who boarded this trip at this stop
   // during the current visit. Do not count unrelated historical trips.
   const countResult = await client.query(
-    `SELECT COUNT(DISTINCT user_id)::int AS count
+    `SELECT COUNT(DISTINCT user_id) AS count
      FROM passenger_boardings
-     WHERE trip_key=$1
-       AND origin_stop_id=$2
-       AND boarded_at >= $3`,
+     WHERE trip_key=@p1
+       AND origin_stop_id=@p2
+       AND boarded_at >= @p3`,
     [
       visit.trip_id === null ? "__no_trip__" : `trip-${visit.trip_id}`,
       visit.stop_id,
@@ -61,9 +59,9 @@ export async function getDepartureState(client, shuttleId) {
   if (state.ready && !visit.ready_at) {
     const updated = await client.query(
       `UPDATE shuttle_stop_visits
-       SET ready_at=now(), ready_reason=$2
-       WHERE id=$1 AND ready_at IS NULL
-       RETURNING ready_at, ready_reason`,
+       SET ready_at=SYSUTCDATETIME(), ready_reason=@p2
+     OUTPUT INSERTED.ready_at, INSERTED.ready_reason
+       WHERE id=@p1 AND ready_at IS NULL`,
       [visit.id, state.readyReason],
     );
 
@@ -111,6 +109,6 @@ export async function getDepartureStateWithTransaction(pool, shuttleId) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
-    client.release();
+    await client.release();
   }
 }

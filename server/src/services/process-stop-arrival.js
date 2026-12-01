@@ -6,9 +6,8 @@ import { checkTripSafety } from "./trip-safety.js";
 export async function processStopArrival(client, shuttleId) {
   const shuttleResult = await client.query(
     `SELECT id, route_id
-     FROM shuttles
-     WHERE id=$1
-     FOR UPDATE`,
+     FROM shuttles WITH (UPDLOCK, HOLDLOCK)
+     WHERE id=@p1`,
     [shuttleId],
   );
 
@@ -20,9 +19,8 @@ export async function processStopArrival(client, shuttleId) {
 
   const activeResult = await client.query(
     `SELECT id, stop_id, arrived_at, departed_at
-     FROM shuttle_stop_visits
-     WHERE shuttle_id=$1 AND completed_at IS NULL
-     FOR UPDATE`,
+     FROM shuttle_stop_visits WITH (UPDLOCK, HOLDLOCK)
+     WHERE shuttle_id=@p1 AND completed_at IS NULL`,
     [shuttle.id],
   );
 
@@ -59,18 +57,17 @@ export async function processStopArrival(client, shuttleId) {
   const stopsResult = await client.query(
     `SELECT id, route_id, lat, lng
      FROM stops
-     WHERE route_id=$1
+     WHERE route_id=@p1
      ORDER BY stop_order`,
     [shuttle.route_id],
   );
 
   const lastVisitResult = await client.query(
-    `SELECT stop_id
+    `SELECT TOP (1) stop_id
      FROM shuttle_stop_visits
-     WHERE shuttle_id=$1
+     WHERE shuttle_id=@p1
        AND completed_at IS NOT NULL
-     ORDER BY completed_at DESC, id DESC
-     LIMIT 1`,
+     ORDER BY completed_at DESC, id DESC`,
     [shuttle.id],
   );
 

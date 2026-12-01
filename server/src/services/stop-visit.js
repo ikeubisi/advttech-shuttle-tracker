@@ -1,4 +1,4 @@
-﻿export async function startStopVisit(client, { shuttleId, stopId, arrivedAt }) {
+export async function startStopVisit(client, { shuttleId, stopId, arrivedAt }) {
   const shuttle = Number(shuttleId);
   const stop = Number(stopId);
   const arrival = new Date(arrivedAt);
@@ -17,7 +17,7 @@
   // fresh GPS readings from the assigned shuttle driver.
   // Lock the shuttle to serialize concurrent arrival updates.
   const locked = await client.query(
-    "SELECT id, route_id FROM shuttles WHERE id=$1 FOR UPDATE",
+    "SELECT id, route_id FROM shuttles WITH (UPDLOCK, HOLDLOCK) WHERE id=@p1",
     [shuttle],
   );
 
@@ -26,7 +26,7 @@
   }
 
   const stopResult = await client.query(
-    "SELECT id FROM stops WHERE id=$1 AND route_id=$2",
+    "SELECT id FROM stops WHERE id=@p1 AND route_id=@p2",
     [stop, locked.rows[0].route_id],
   );
 
@@ -35,11 +35,9 @@
   }
 
   const existing = await client.query(
-    `SELECT *
-     FROM shuttle_stop_visits
-     WHERE shuttle_id=$1 AND completed_at IS NULL
-     LIMIT 1
-     FOR UPDATE`,
+    `SELECT TOP (1) *
+     FROM shuttle_stop_visits WITH (UPDLOCK, HOLDLOCK)
+     WHERE shuttle_id=@p1 AND completed_at IS NULL`,
     [shuttle],
   );
 
@@ -54,8 +52,7 @@
     `INSERT INTO shuttle_stop_visits (
        shuttle_id, stop_id, arrived_at
      )
-     VALUES ($1, $2, $3)
-     RETURNING *`,
+     OUTPUT INSERTED.* VALUES (@p1, @p2, @p3)`,
     [shuttle, stop, arrival],
   );
 

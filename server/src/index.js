@@ -30,6 +30,12 @@ const auth = wrap(async (req, res, next) => {
     [hash(token)],
   );
   if (!q.rowCount) return res.status(401).json({ error: "Session expired" });
+  if (!["driver", "passenger"].includes(q.rows[0].role)) {
+    return res.status(403).json({
+      error: "Access not assigned. Contact company IT."
+    });
+  }
+
   req.user = q.rows[0];
   next();
 });

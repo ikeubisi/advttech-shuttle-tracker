@@ -19,24 +19,24 @@ export async function linkTripToActiveVisit(
 
   const result = await client.query(
     `UPDATE shuttle_stop_visits
-     SET trip_id=$3
-     WHERE shuttle_id=$1
-       AND stop_id=$2
+     SET trip_id=@p3
+     OUTPUT INSERTED.id, INSERTED.shuttle_id, INSERTED.stop_id, INSERTED.trip_id
+     WHERE shuttle_id=@p1
+       AND stop_id=@p2
        AND completed_at IS NULL
        AND departed_at IS NULL
        AND (
          trip_id IS NULL
-         OR trip_id=$3
+         OR trip_id=@p3
          OR EXISTS (
            SELECT 1
            FROM trips previous_trip
            WHERE previous_trip.id=shuttle_stop_visits.trip_id
              AND previous_trip.ended_at IS NOT NULL
-             AND previous_trip.destination_stop_id=$2
-             AND previous_trip.shuttle_id=$1
+             AND previous_trip.destination_stop_id=@p2
+             AND previous_trip.shuttle_id=@p1
          )
-       )
-     RETURNING id, shuttle_id, stop_id, trip_id`,
+       )`,
     [shuttle, stop, trip],
   );
 

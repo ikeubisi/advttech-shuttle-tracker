@@ -1,4 +1,4 @@
-﻿import { getActiveTrip } from "./active-trip.js";
+import { getActiveTrip } from "./active-trip.js";
 
 export async function checkTripSafety(client, shuttleId) {
   const trips = await getActiveTrip(client, shuttleId);
@@ -24,7 +24,7 @@ export async function checkTripSafety(client, shuttleId) {
   const shuttleResult = await client.query(
     `SELECT id, driver_id
      FROM shuttles
-     WHERE id=$1`,
+     WHERE id=@p1`,
     [shuttleId],
   );
 
@@ -43,11 +43,10 @@ export async function checkTripSafety(client, shuttleId) {
   }
 
   const visitResult = await client.query(
-    `SELECT id, trip_id, stop_id, departed_at
+    `SELECT TOP (1) id, trip_id, stop_id, departed_at
      FROM shuttle_stop_visits
-     WHERE shuttle_id=$1
-       AND completed_at IS NULL
-     LIMIT 1`,
+     WHERE shuttle_id=@p1
+       AND completed_at IS NULL`,
     [shuttleId],
   );
 

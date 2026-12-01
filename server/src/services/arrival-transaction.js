@@ -1,4 +1,4 @@
-﻿import { processStopArrival } from "./process-stop-arrival.js";
+import { processStopArrival } from "./process-stop-arrival.js";
 
 export async function processStopArrivalTransaction(pool, shuttleId) {
   const client = await pool.connect();
@@ -25,6 +25,6 @@ export async function processStopArrivalTransaction(pool, shuttleId) {
 
     throw error;
   } finally {
-    client.release();
+    await client.release();
   }
 }

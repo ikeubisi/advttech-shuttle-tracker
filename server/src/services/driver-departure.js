@@ -1,4 +1,4 @@
-﻿import { getAssignedShuttles } from "./assigned-shuttle.js";
+import { getAssignedShuttles } from "./assigned-shuttle.js";
 import { getAssignedDriverGps } from "./driver-gps.js";
 import { recordVerifiedDeparture } from "./record-departure.js";
 
@@ -7,14 +7,18 @@ export async function processDriverDepartures(client, driverId) {
   const results = [];
 
   for (const shuttle of shuttles) {
+    const locked = await client.query(
+      "SELECT id FROM shuttles WITH (UPDLOCK, HOLDLOCK) WHERE id=@p1 AND driver_id=@p2",
+      [shuttle.id, driverId],
+    );
+
+    if (!locked.rowCount) continue;
     const visitResult = await client.query(
-      `SELECT id, shuttle_id, stop_id, driver_confirmed_at
-       FROM shuttle_stop_visits
-       WHERE shuttle_id=$1
+      `SELECT TOP (1) id, shuttle_id, stop_id, driver_confirmed_at
+       FROM shuttle_stop_visits WITH (UPDLOCK, HOLDLOCK)
+       WHERE shuttle_id=@p1
          AND completed_at IS NULL
-       ORDER BY arrived_at DESC
-       LIMIT 1
-       FOR UPDATE`,
+       ORDER BY arrived_at DESC`,
       [shuttle.id],
     );
 
@@ -31,7 +35,7 @@ export async function processDriverDepartures(client, driverId) {
     const stopResult = await client.query(
       `SELECT id, lat, lng
        FROM stops
-       WHERE id=$1`,
+       WHERE id=@p1`,
       [visit.stop_id],
     );
 
@@ -55,7 +59,7 @@ export async function processDriverDepartures(client, driverId) {
       await client.query(
         `UPDATE shuttle_stop_visits
          SET completed_at=COALESCE(completed_at, departed_at)
-         WHERE id=$1
+         WHERE id=@p1
            AND departed_at IS NOT NULL
            AND completed_at IS NULL`,
         [visit.id],

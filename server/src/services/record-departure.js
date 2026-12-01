@@ -1,4 +1,4 @@
-﻿import { confirmStopDeparture } from "./stop-departure.js";
+import { confirmStopDeparture } from "./stop-departure.js";
 
 export async function recordVerifiedDeparture(
   client,
@@ -13,9 +13,8 @@ export async function recordVerifiedDeparture(
   // Lock the stop visit to prevent duplicate departure updates.
   const result = await client.query(
     `SELECT id, driver_confirmed_at, departed_at
-     FROM shuttle_stop_visits
-     WHERE id=$1
-     FOR UPDATE`,
+     FROM shuttle_stop_visits WITH (UPDLOCK, HOLDLOCK)
+     WHERE id=@p1`,
     [id],
   );
 
@@ -58,9 +57,9 @@ export async function recordVerifiedDeparture(
 
   const updated = await client.query(
     `UPDATE shuttle_stop_visits
-     SET departed_at=$2
-     WHERE id=$1 AND departed_at IS NULL
-     RETURNING departed_at`,
+     SET departed_at=@p2
+     OUTPUT INSERTED.departed_at
+     WHERE id=@p1 AND departed_at IS NULL`,
     [id, verification.departedAt],
   );
 
