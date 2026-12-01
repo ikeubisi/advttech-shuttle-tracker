@@ -63,7 +63,7 @@ export async function processStopArrival(client, shuttleId) {
   );
 
   const lastVisitResult = await client.query(
-    `SELECT TOP (1) stop_id
+    `SELECT TOP (1) stop_id, departed_at, completed_at
      FROM shuttle_stop_visits
      WHERE shuttle_id=@p1
        AND completed_at IS NOT NULL
@@ -71,12 +71,41 @@ export async function processStopArrival(client, shuttleId) {
     [shuttle.id],
   );
 
-  const lastCompletedStopId = lastVisitResult.rows[0]?.stop_id;
+  const lastVisit = lastVisitResult.rows[0];
+  const lastCompletedStopId = lastVisit?.stop_id;
+  const activeTrip = safety.trips?.[0] ?? null;
+
+  if (lastVisit) {
+    const departedAt = new Date(lastVisit.departed_at).getTime();
+    const previousTime = new Date(previousGps.updatedAt).getTime();
+    const currentTime = new Date(currentGps.updatedAt).getTime();
+
+    if (
+      !lastVisit.departed_at ||
+      !Number.isFinite(departedAt) ||
+      !Number.isFinite(previousTime) ||
+      !Number.isFinite(currentTime) ||
+      previousTime <= departedAt ||
+      currentTime <= departedAt
+    ) {
+      return {
+        arrived: false,
+        reason: "Arrival requires two GPS readings after previous departure",
+      };
+    }
+  }
 
   for (const stop of stopsResult.rows) {
     if (
       lastCompletedStopId != null &&
       Number(stop.id) === Number(lastCompletedStopId)
+    ) {
+      continue;
+    }
+
+    if (
+      activeTrip &&
+      Number(stop.id) !== Number(activeTrip.destination_stop_id)
     ) {
       continue;
     }
@@ -93,6 +122,7 @@ export async function processStopArrival(client, shuttleId) {
       shuttleId: shuttle.id,
       stopId: stop.id,
       arrivedAt: confirmation.arrivedAt,
+      tripId: activeTrip?.id ?? null,
     });
 
     return {

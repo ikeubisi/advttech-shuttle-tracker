@@ -43,8 +43,10 @@ export async function completeTripAtDestination(client, shuttleId) {
        AND stop_id=@p2
        AND completed_at IS NULL
        AND arrived_at >= @p3
+       AND trip_id=@p4
+       AND departed_at IS NULL
      ORDER BY arrived_at DESC`,
-    [shuttleId, trip.destination_stop_id, trip.started_at],
+    [id, trip.destination_stop_id, trip.started_at, trip.id],
   );
 
   if (!visitResult.rowCount) {

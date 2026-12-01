@@ -1,4 +1,4 @@
-export async function startStopVisit(client, { shuttleId, stopId, arrivedAt }) {
+export async function startStopVisit(client, { shuttleId, stopId, arrivedAt, tripId = null }) {
   const shuttle = Number(shuttleId);
   const stop = Number(stopId);
   const arrival = new Date(arrivedAt);
@@ -50,10 +50,10 @@ export async function startStopVisit(client, { shuttleId, stopId, arrivedAt }) {
 
   const inserted = await client.query(
     `INSERT INTO shuttle_stop_visits (
-       shuttle_id, stop_id, arrived_at
+       shuttle_id, stop_id, arrived_at, trip_id
      )
-     OUTPUT INSERTED.* VALUES (@p1, @p2, @p3)`,
-    [shuttle, stop, arrival],
+     OUTPUT INSERTED.* VALUES (@p1, @p2, @p3, @p4)`,
+    [shuttle, stop, arrival, tripId],
   );
 
   return {

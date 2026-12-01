@@ -382,6 +382,10 @@ try {
 
     console.log("PASS: GPS departure verified");
 
+    console.log("Waiting for post-departure GPS readings...");
+
+    await new Promise(resolve => setTimeout(resolve, 10000));
+
     const destinationResult = await client.query(`
       SELECT id,lat,lng
       FROM dbo.stops
@@ -409,6 +413,13 @@ try {
 
     assert.equal(arrival.arrived, true);
     assert.equal(Number(arrival.stopId), 2);
+
+    assert.equal(
+      Number(arrival.visit.visit.trip_id),
+      Number(tripId)
+    );
+
+    console.log("PASS: Destination visit linked to correct trip");
 
     await client.query("COMMIT");
 
