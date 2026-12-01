@@ -229,6 +229,16 @@ boardingRouter.post("/board", passengerOnly, async (req, res, next) => {
     });
   } catch (error) {
     await client.query("ROLLBACK");
+
+    const sqlNumber =
+      error.number ?? error.originalError?.info?.number;
+
+    if (sqlNumber === 2601 || sqlNumber === 2627) {
+      return res.status(409).json({
+        error: "Conflicting boarding or trip record. Please retry",
+      });
+    }
+
     next(error);
   } finally {
     await client.release();
@@ -295,6 +305,17 @@ boardingRouter.post("/exit", passengerOnly, async (req, res, next) => {
 
     const boarding = active.rows[0];
 
+    if (
+      Number(boarding.shuttle_id) !==
+      Number(shuttleLookup.rows[0].shuttle_id)
+    ) {
+      await client.query("ROLLBACK");
+
+      return res.status(409).json({
+        error: "Boarding changed. Please retry your exit request",
+      });
+    }
+
     const stop = await stopById(client, boarding.destination_stop_id);
     const shuttleGps = await latestShuttleGps(client, boarding.driver_id);
 
@@ -346,6 +367,16 @@ boardingRouter.post("/exit", passengerOnly, async (req, res, next) => {
     });
   } catch (error) {
     await client.query("ROLLBACK");
+
+    const sqlNumber =
+      error.number ?? error.originalError?.info?.number;
+
+    if (sqlNumber === 2601 || sqlNumber === 2627) {
+      return res.status(409).json({
+        error: "Conflicting boarding or trip record. Please retry",
+      });
+    }
+
     next(error);
   } finally {
     await client.release();
