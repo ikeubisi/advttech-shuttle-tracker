@@ -6,6 +6,14 @@ import { linkTripToActiveVisit } from "../services/link-trip-to-visit.js";
 
 export const boardingRouter = Router();
 
+function asyncHandler(handler) {
+  return (req, res, next) => {
+    Promise.resolve()
+      .then(() => handler(req, res, next))
+      .catch(next);
+  };
+}
+
 function passengerOnly(req, res, next) {
   if (!req.user) {
     return res.status(401).json({ error: "Please sign in" });
@@ -40,7 +48,7 @@ async function latestShuttleGps(client, driverId) {
     SELECT TOP (1) lat, lng, accuracy, created_at AS "updatedAt"
     FROM locations
     WHERE user_id = @p1
-    ORDER BY created_at DESC
+    ORDER BY created_at DESC, id DESC
   `,
     [driverId],
   );
@@ -74,7 +82,7 @@ async function stopById(client, stopId) {
     : null;
 }
 
-boardingRouter.post("/board", passengerOnly, async (req, res, next) => {
+boardingRouter.post("/board", passengerOnly, asyncHandler(async (req, res, next) => {
   const passenger = gpsInput(req.body);
   const stopId = Number(req.body?.stopId);
 
@@ -243,9 +251,9 @@ boardingRouter.post("/board", passengerOnly, async (req, res, next) => {
   } finally {
     await client.release();
   }
-});
+}));
 
-boardingRouter.post("/exit", passengerOnly, async (req, res, next) => {
+boardingRouter.post("/exit", passengerOnly, asyncHandler(async (req, res, next) => {
   const passenger = gpsInput(req.body);
 
   if (!passenger) {
@@ -381,4 +389,4 @@ boardingRouter.post("/exit", passengerOnly, async (req, res, next) => {
   } finally {
     await client.release();
   }
-});
+}));
