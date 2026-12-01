@@ -20,6 +20,23 @@ export function registerDriverRoutes(app, { auth, role, wrap, pool }) {
       try {
         await client.query("BEGIN");
 
+        // Lock the assigned shuttle before writing GPS records.
+        const assigned = await client.query(
+          `SELECT id FROM shuttles WITH (UPDLOCK, HOLDLOCK)
+           WHERE driver_id=@p1 ORDER BY id`,
+          [req.user.id],
+        );
+
+        if (assigned.rowCount !== 1) {
+          await client.query("ROLLBACK");
+
+          return res.status(409).json({
+            error: assigned.rowCount === 0
+              ? "No shuttle assigned to this driver"
+              : "Multiple shuttle assignments require review",
+          });
+        }
+
         await client.query(
           "INSERT INTO locations(user_id,lat,lng,accuracy) VALUES(@p1,@p2,@p3,@p4)",
           [req.user.id, lat, lng, Number.isFinite(accuracy) ? accuracy : null],
