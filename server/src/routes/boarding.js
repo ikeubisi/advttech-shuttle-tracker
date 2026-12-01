@@ -37,11 +37,10 @@ function gpsInput(body) {
 async function latestShuttleGps(client, driverId) {
   const result = await client.query(
     `
-    SELECT lat, lng, accuracy, created_at AS "updatedAt"
+    SELECT TOP (1) lat, lng, accuracy, created_at AS "updatedAt"
     FROM locations
-    WHERE user_id = $1
+    WHERE user_id = @p1
     ORDER BY created_at DESC
-    LIMIT 1
   `,
     [driverId],
   );
@@ -60,7 +59,7 @@ async function latestShuttleGps(client, driverId) {
 
 async function stopById(client, stopId) {
   const result = await client.query(
-    "SELECT id, route_id, lat, lng, stop_order FROM stops WHERE id=$1",
+    "SELECT id, route_id, lat, lng, stop_order FROM stops WHERE id=@p1",
     [stopId],
   );
 
@@ -90,14 +89,12 @@ boardingRouter.post("/board", passengerOnly, async (req, res, next) => {
 
     const shuttleResult = await client.query(
       `
-      SELECT id, route_id, driver_id, status
-      FROM shuttles
+      SELECT TOP (1) id, route_id, driver_id, status
+      FROM shuttles WITH (UPDLOCK, HOLDLOCK)
       WHERE route_id = (
-        SELECT route_id FROM stops WHERE id=$1
+        SELECT route_id FROM stops WHERE id=@p1
       )
       ORDER BY id
-      LIMIT 1
-      FOR UPDATE
     `,
       [stopId],
     );
@@ -135,10 +132,8 @@ boardingRouter.post("/board", passengerOnly, async (req, res, next) => {
 
     const active = await client.query(
       `
-      SELECT id
-      FROM passenger_boardings
-      WHERE user_id=$1 AND exited_at IS NULL
-      LIMIT 1
+      SELECT TOP (1) id FROM passenger_boardings
+      WHERE user_id=@p1 AND exited_at IS NULL
     `,
       [req.user.id],
     );
@@ -150,11 +145,9 @@ boardingRouter.post("/board", passengerOnly, async (req, res, next) => {
 
     const destinationResult = await client.query(
       `
-      SELECT id
-      FROM stops
-      WHERE route_id=$1 AND id<>$2
-      ORDER BY ABS(stop_order - $3), stop_order
-      LIMIT 1
+      SELECT TOP (1) id FROM stops
+      WHERE route_id=@p1 AND id<>@p2
+      ORDER BY ABS(stop_order - @p3), stop_order
     `,
       [stop.route_id, stop.id, stop.stop_order],
     );
@@ -166,11 +159,10 @@ boardingRouter.post("/board", passengerOnly, async (req, res, next) => {
 
     let trip = await client.query(
       `
-      SELECT id, origin_stop_id, destination_stop_id
+      SELECT TOP (1) id, origin_stop_id, destination_stop_id
       FROM trips
-      WHERE shuttle_id=$1 AND ended_at IS NULL
+      WHERE shuttle_id=@p1 AND ended_at IS NULL
       ORDER BY started_at DESC
-      LIMIT 1
     `,
       [shuttle.id],
     );
@@ -196,8 +188,7 @@ boardingRouter.post("/board", passengerOnly, async (req, res, next) => {
           destination_stop_id,
           started_at
         )
-        VALUES($1,$2,$3,$4,now())
-        RETURNING id, origin_stop_id, destination_stop_id
+        OUTPUT INSERTED.id, INSERTED.origin_stop_id, INSERTED.destination_stop_id VALUES(@p1,@p2,@p3,@p4,SYSUTCDATETIME())
       `,
         [shuttle.id, shuttle.driver_id, stop.id, destinationResult.rows[0].id],
       );
@@ -223,8 +214,7 @@ boardingRouter.post("/board", passengerOnly, async (req, res, next) => {
       INSERT INTO passenger_boardings(
         user_id, origin_stop_id, destination_stop_id, trip_key
       )
-      VALUES($1,$2,$3,$4)
-      RETURNING id, boarded_at AS "boardedAt"
+      OUTPUT INSERTED.id, INSERTED.boarded_at AS "boardedAt" VALUES(@p1,@p2,@p3,@p4)
     `,
       [req.user.id, stop.id, destinationResult.rows[0].id, tripKey],
     );
@@ -241,7 +231,7 @@ boardingRouter.post("/board", passengerOnly, async (req, res, next) => {
     await client.query("ROLLBACK");
     next(error);
   } finally {
-    client.release();
+    await client.release();
   }
 });
 
@@ -261,8 +251,8 @@ boardingRouter.post("/exit", passengerOnly, async (req, res, next) => {
     const shuttleLookup = await client.query(
       `SELECT DISTINCT t.shuttle_id
        FROM passenger_boardings b
-       JOIN trips t ON b.trip_key = 'trip-' || t.id::text
-       WHERE b.user_id=$1 AND b.exited_at IS NULL`,
+       JOIN trips t ON b.trip_key = CONCAT('trip-', t.id)
+       WHERE b.user_id=@p1 AND b.exited_at IS NULL`,
       [req.user.id],
     );
 
@@ -278,7 +268,7 @@ boardingRouter.post("/exit", passengerOnly, async (req, res, next) => {
 
     // Use the same shuttle lock as boarding and trip completion.
     const shuttleLock = await client.query(
-      `SELECT id FROM shuttles WHERE id=$1 FOR UPDATE`,
+      `SELECT id FROM shuttles WITH (UPDLOCK, HOLDLOCK) WHERE id=@p1`,
       [shuttleLookup.rows[0].shuttle_id],
     );
 
@@ -288,14 +278,12 @@ boardingRouter.post("/exit", passengerOnly, async (req, res, next) => {
 
     const active = await client.query(
       `
-      SELECT b.id, b.destination_stop_id, b.trip_key,
+      SELECT TOP (1) b.id, b.destination_stop_id, b.trip_key,
              t.shuttle_id, s.driver_id
-      FROM passenger_boardings b
-      JOIN trips t ON b.trip_key = 'trip-' || t.id::text
+      FROM passenger_boardings b WITH (UPDLOCK, HOLDLOCK)
+      JOIN trips t ON b.trip_key = CONCAT('trip-', t.id)
       JOIN shuttles s ON s.id=t.shuttle_id
-      WHERE b.user_id=$1 AND b.exited_at IS NULL
-      LIMIT 1
-      FOR UPDATE OF b
+      WHERE b.user_id=@p1 AND b.exited_at IS NULL
     `,
       [req.user.id],
     );
@@ -329,17 +317,17 @@ boardingRouter.post("/exit", passengerOnly, async (req, res, next) => {
     await client.query(
       `
       UPDATE passenger_boardings
-      SET exited_at=now()
-      WHERE id=$1
+      SET exited_at=SYSUTCDATETIME()
+      WHERE id=@p1
     `,
       [boarding.id],
     );
 
     const remaining = await client.query(
       `
-      SELECT COUNT(*)::int AS count
+      SELECT COUNT(*) AS count
       FROM passenger_boardings
-      WHERE trip_key=$1 AND exited_at IS NULL
+      WHERE trip_key=@p1 AND exited_at IS NULL
     `,
       [boarding.trip_key],
     );
@@ -360,6 +348,6 @@ boardingRouter.post("/exit", passengerOnly, async (req, res, next) => {
     await client.query("ROLLBACK");
     next(error);
   } finally {
-    client.release();
+    await client.release();
   }
 });
