@@ -1,4 +1,4 @@
-import { getSqlPool, sql } from "./mssql.js";
+import { getSqlPool, closeSqlPool, sql } from "./mssql.js";
 
 async function execute(connection, statement, values = []) {
     const request = new sql.Request(connection);
@@ -46,66 +46,129 @@ export const pool = {
 
     async connect() {
         const connection = await getSqlPool();
+
         let transaction = null;
+        let state = "idle";
+        let released = false;
+
+        const empty = () => ({ rows: [], rowCount: 0 });
+
+        async function rollback() {
+            if (transaction && state !== "aborted") {
+                try {
+                    await transaction.rollback();
+                } catch (error) {
+                    if (
+                        state !== "aborted" &&
+                        error.code !== "ENOTBEGUN" &&
+                        error.code !== "EABORT"
+                    ) {
+                        state = "failed";
+                        throw error;
+                    }
+                }
+            }
+
+            transaction = null;
+            state = "idle";
+            return empty();
+        }
 
         return {
             async query(statement, values = []) {
+                if (released) {
+                    throw new Error("Database client already released");
+                }
+
                 const command = statement.trim().toUpperCase();
 
                 if (command === "BEGIN") {
-                    if (transaction) {
-                        throw new Error("Transaction already active");
+                    if (state !== "idle") {
+                        throw new Error("Transaction already active or failed");
                     }
 
                     const next = new sql.Transaction(connection);
-                    await next.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
-                    transaction = next;
-                    return { rows: [], rowCount: 0 };
-                }
 
-                if (command === "COMMIT") {
-                    if (!transaction) {
-                        throw new Error("No active transaction");
+                    next.on("rollback", () => {
+                        if (transaction === next) {
+                            state = "aborted";
+                        }
+                    });
+
+                    transaction = next;
+
+                    try {
+                        await next.begin(
+                            sql.ISOLATION_LEVEL.READ_COMMITTED
+                        );
+
+                        state = "active";
+                    } catch (error) {
+                        transaction = null;
+                        state = "idle";
+                        throw error;
                     }
 
-                    await transaction.commit();
-                    transaction = null;
-                    return { rows: [], rowCount: 0 };
+                    return empty();
                 }
 
                 if (command === "ROLLBACK") {
-                    if (transaction) {
-                        try {
-                            await transaction.rollback();
-                        } finally {
-                            transaction = null;
-                        }
-                    }
-
-                    return { rows: [], rowCount: 0 };
+                    return rollback();
                 }
 
-                return execute(
-                    transaction || connection,
-                    statement,
-                    values
-                );
+                if (state === "failed" || state === "aborted") {
+                    throw new Error(
+                        "Transaction failed. Rollback required."
+                    );
+                }
+
+                if (command === "COMMIT") {
+                    if (state !== "active" || !transaction) {
+                        throw new Error("No active transaction");
+                    }
+
+                    try {
+                        await transaction.commit();
+                        transaction = null;
+                        state = "idle";
+                    } catch (error) {
+                        if (state !== "aborted") {
+                            state = "failed";
+                        }
+                        throw error;
+                    }
+
+                    return empty();
+                }
+
+                try {
+                    return await execute(
+                        transaction || connection,
+                        statement,
+                        values
+                    );
+                } catch (error) {
+                    if (state === "active") {
+                        state = "failed";
+                    }
+
+                    throw error;
+                }
             },
 
             async release() {
-                if (transaction) {
-                    try {
-                        await transaction.rollback();
-                    } finally {
-                        transaction = null;
-                    }
+                if (released) return;
+
+                try {
+                    await rollback();
+                } finally {
+                    released = true;
                 }
             }
         };
     },
 
     async end() {
-        const connection = await getSqlPool();
-        await connection.close();
+        await closeSqlPool();
     }
 };

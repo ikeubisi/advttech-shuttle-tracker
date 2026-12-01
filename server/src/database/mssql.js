@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import sql from "mssql";
 
 const config = {
@@ -38,6 +38,21 @@ export function getSqlPool() {
   }
 
   return connectionPromise;
+}
+
+export async function closeSqlPool() {
+  const pending = connectionPromise;
+
+  if (!pending) return;
+
+  try {
+    const connection = await pending;
+    await connection.close();
+  } finally {
+    if (connectionPromise === pending) {
+      connectionPromise = undefined;
+    }
+  }
 }
 
 export { sql };
