@@ -60,7 +60,7 @@ export async function recordVerifiedDeparture(
      SET departed_at=@p2
      OUTPUT INSERTED.departed_at
      WHERE id=@p1 AND departed_at IS NULL`,
-    [id, verification.departedAt],
+    [id, new Date(verification.departedAt)],
   );
 
   return {
