@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import express from "express";
+import { randomUUID } from "node:crypto";
+import { pool } from "./src/database/mssql-adapter.js";
+import { boardingRouter } from "./src/boarding-routes.js";
+
+let server;
+let fixturesStarted = false;
+const identities = new Map();
+
+try {
+  const info = await pool.query(`
+    SELECT DB_NAME() AS database_name
+  `);
+
+  assert.equal(
+    info.rows[0].database_name,
+    "ADvTECH_Shuttle_API_Test"
+  );
+
+  const baseline = await pool.query(`
+    SELECT
+      (SELECT COUNT(*) FROM dbo.users) AS users,
+      (SELECT COUNT(*) FROM dbo.trips) AS trips,
+      (SELECT COUNT(*) FROM dbo.passenger_boardings) AS boardings,
+      (SELECT COUNT(*) FROM dbo.locations) AS locations,
+      (SELECT COUNT(*) FROM dbo.shuttle_stop_visits) AS visits,
+      (SELECT COUNT(*) FROM dbo.sessions) AS sessions
+  `);
+
+  for (const count of Object.values(baseline.rows[0])) {
+    assert.equal(count, 0, "Testing database must be clean");
+  }
+
+  const shuttle = await pool.query(`
+    SELECT id, driver_id, status
+    FROM dbo.shuttles
+    WHERE id=1
+  `);
+
+  assert.equal(shuttle.rowCount, 1);
+  assert.equal(shuttle.rows[0].driver_id, null);
+  assert.equal(shuttle.rows[0].status, "At Stop");
+
+  fixturesStarted = true;
+
+  async function createUser(role) {
+    const result = await pool.query(`
+      INSERT INTO dbo.users(email,name,role)
+      OUTPUT INSERTED.id
+      VALUES(@p1,@p2,@p3)
+    `, [
+      `${randomUUID()}@example.invalid`,
+      `API Test ${role}`,
+      role
+    ]);
+
+    const user = {
+      id: result.rows[0].id,
+      role
+    };
+
+    const token = randomUUID();
+    identities.set(token, user);
+
+    return { ...user, token };
+  }
+
+  const driver = await createUser("driver");
+  const passenger = await createUser("passenger");
+  const passenger2 = await createUser("passenger");
+
+  await pool.query(`
+    UPDATE dbo.shuttles
+    SET driver_id=@p1
+    WHERE id=1
+  `, [driver.id]);
+
+  const stopResult = await pool.query(`
+    SELECT id,lat,lng FROM dbo.stops WHERE id=1
+  `);
+
+  const stop = stopResult.rows[0];
+
+  await pool.query(`
+    INSERT INTO dbo.locations(user_id,lat,lng,accuracy)
+    VALUES(@p1,@p2,@p3,5)
+  `, [driver.id, stop.lat, stop.lng]);
+
+  // Establish an active stop visit for the boarding test.
+  await pool.query(`
+    INSERT INTO dbo.shuttle_stop_visits(
+      shuttle_id,
+      stop_id,
+      arrived_at
+    )
+    VALUES(1,@p1,SYSUTCDATETIME())
+  `, [stop.id]);
+
+  console.log("PASS: Active shuttle stop visit created");
+
+  const app = express();
+
+  app.use(express.json({ limit: "20kb" }));
+
+  // Authentication simulation exists only in this test.
+  app.use("/api/passenger", (req,res,next) => {
+    const user = identities.get(req.get("x-test-token"));
+
+    if (!user) {
+      return res.status(401).json({
+        error: "Please sign in"
+      });
+    }
+
+    req.user = user;
+    next();
+  }, boardingRouter);
+
+  app.use((error,req,res,next) => {
+    console.error(error);
+    res.status(500).json({ error: "Server error" });
+  });
+
+  await new Promise((resolve,reject) => {
+    server = app.listen(0, "127.0.0.1", resolve);
+    server.once("error", reject);
+  });
+
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  async function board(token, overrides = {}) {
+    const response = await fetch(`${base}/api/passenger/board`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-test-token": token || ""
+      },
+      body: JSON.stringify({
+        stopId: stop.id,
+        lat: stop.lat,
+        lng: stop.lng,
+        accuracy: 5,
+        timestamp: Date.now(),
+        ...overrides
+      }),
+      signal: AbortSignal.timeout(40000)
+    });
+
+    return {
+      status: response.status,
+      body: await response.json()
+    };
+  }
+
+  const unauthenticated = await board("");
+
+  assert.equal(unauthenticated.status, 401);
+  console.log("PASS: Unauthenticated request blocked");
+
+  const forbidden = await board(driver.token);
+
+  assert.equal(forbidden.status, 403);
+  console.log("PASS: Driver cannot use passenger boarding");
+
+  const invalid = await board(passenger.token, {
+    lat: 999
+  });
+
+  assert.equal(invalid.status, 400);
+  console.log("PASS: Invalid GPS coordinates rejected");
+
+  const results = await Promise.all([
+    board(passenger.token),
+    board(passenger.token)
+  ]);
+
+  console.log("Concurrent boarding responses:", results);
+
+  assert.deepEqual(
+    results.map(r => r.status).sort((a,b) => a-b),
+    [201,409]
+  );
+
+  console.log("PASS: Duplicate concurrent boarding prevented");
+
+  const second = await board(passenger2.token);
+
+  assert.equal(second.status, 201);
+  console.log("PASS: Second passenger can board");
+
+  const counts = await pool.query(`
+    SELECT
+      (SELECT COUNT(*) FROM dbo.trips
+       WHERE ended_at IS NULL) AS trips,
+      (SELECT COUNT(*) FROM dbo.passenger_boardings
+       WHERE exited_at IS NULL) AS boardings
+  `);
+
+  assert.equal(counts.rows[0].trips, 1);
+  assert.equal(counts.rows[0].boardings, 2);
+
+  console.log("PASS: Exactly one active trip");
+  console.log("PASS: Exactly two active passenger boardings");
+
+} finally {
+  try {
+    if (server) {
+      await new Promise(resolve => server.close(resolve));
+    }
+
+    if (fixturesStarted) {
+      await pool.query(`
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+
+        DELETE FROM dbo.passenger_boardings;
+        DELETE FROM dbo.shuttle_stop_visits;
+        DELETE FROM dbo.trips;
+        DELETE FROM dbo.locations;
+        DELETE FROM dbo.sessions;
+
+        UPDATE dbo.shuttles
+        SET driver_id=NULL,status='At Stop'
+        WHERE id=1;
+
+        DELETE FROM dbo.users;
+
+        COMMIT TRANSACTION;
+      `);
+
+      console.log("PASS: Temporary test records removed");
+    }
+  } finally {
+    await pool.end();
+  }
+}
