@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { processStopArrival } from './src/services/process-stop-arrival.js';
 
 const now = Date.now();
@@ -25,7 +25,7 @@ let insertCount = 0;
 
 const client = {
   async query(sql, params) {
-    if (sql.includes('FROM shuttles') && sql.includes('FOR UPDATE')) {
+    if (sql.includes('FROM shuttles') && sql.includes('UPDLOCK, HOLDLOCK')) {
       return { rows: [{ id: 1, route_id: 1 }], rowCount: 1 };
     }
 

@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { processDriverArrivals } from './src/services/driver-arrival.js';
 
 const now = Date.now();
@@ -8,7 +8,7 @@ const client = {
   async query(sql, params) {
     queries.push(sql);
 
-    if (sql.includes('WHERE driver_id = $1')) {
+    if (sql.includes('WHERE driver_id = @p1')) {
       assert.deepEqual(params, [7]);
 
       return {
@@ -111,7 +111,7 @@ console.log('PASS: Assigned driver triggers GPS-confirmed arrival');
 
 const emptyClient = {
   async query(sql) {
-    assert.match(sql, /WHERE driver_id = \$1/);
+    assert.match(sql, /WHERE driver_id = @p1/);
     return { rows: [] };
   }
 };
