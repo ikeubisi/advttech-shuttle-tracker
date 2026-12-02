@@ -1,4 +1,4 @@
-# ADvTECH Shuttle Tracker - Company Integration
+# ADvTECH Shuttle Tracker - Company Edition
 
 ## Architecture
 
