@@ -120,3 +120,52 @@ Before production deployment, complete:
 - Company IT deployment approval.
 
 The existing Render deployment is separate from this branch.
+## Passenger Check-in and Shuttle Tracking
+
+Passengers can check in within 150 metres of either
+designated stop without requiring the shuttle to be nearby.
+
+- Sandton Gautrain Station
+- ADvTECH Waterstone
+
+Waiting passenger records expire after 30 minutes.
+Repeated check-ins do not create duplicate waiting records.
+Physical boarding and exit retain separate GPS safety checks.
+Successful boarding removes the passenger's waiting record.
+Driver waiting counts refresh every five seconds.
+
+### Journey Colours
+
+Morning (before 12:00 South African time):
+- Station to office: Red
+- Office to station: Blue
+
+Afternoon (from 12:00 South African time):
+- Office to station: Red
+- Station to office: Blue
+
+Journey colours are determined at departure.
+The map displays recorded GPS history.
+Exact road-matched routing remains a future enhancement.
+
+### Database Migration
+
+The latest release includes:
+
+server/migrations/mssql/005_passenger_waiting.sql
+
+Company IT must review and apply this migration and grant
+the application identity the required table permissions.
+
+### Release Validation
+
+- Local functional testing reported successful.
+- Production frontend build completed successfully.
+- Client and server dependency audits reported zero vulnerabilities.
+- Local test authentication is excluded from the company release.
+- Actual Azure SQL and Entra ID validation remains required.
+- External map and geocoding services require IT and privacy review.
+
+This release is prepared for company IT review, not approved
+for immediate production deployment.
+
