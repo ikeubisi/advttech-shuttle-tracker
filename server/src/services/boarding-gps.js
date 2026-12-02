@@ -1,4 +1,4 @@
-﻿export const GPS_MAX_AGE_MS = 30000;
+export const GPS_MAX_AGE_MS = 30000;
 export const GPS_MAX_ACCURACY_M = 100;
 export const STOP_RADIUS_M = 150;
 export const SHUTTLE_RADIUS_M = 150;
@@ -107,5 +107,60 @@ export function verifyGps({ passenger, shuttle, stop, now = Date.now() }) {
     passengerToStop: Math.round(passengerToStop),
     shuttleToStop: Math.round(shuttleToStop),
     passengerToShuttle: Math.round(passengerToShuttle),
+  };
+}
+
+export function verifyPassengerStop({
+  passenger, stop, now = Date.now()
+}) {
+  if (
+    !passenger || !stop ||
+    !validCoordinates(passenger.lat, passenger.lng) ||
+    !validCoordinates(stop.lat, stop.lng)
+  ) {
+    return { ok: false, error: "Invalid GPS coordinates" };
+  }
+
+  const timestamp = Number(passenger.timestamp);
+
+  if (
+    !Number.isFinite(timestamp) ||
+    timestamp > now + 5000 ||
+    now - timestamp > GPS_MAX_AGE_MS
+  ) {
+    return {
+      ok: false,
+      error: "GPS is outdated. Refresh your location."
+    };
+  }
+
+  if (
+    !Number.isFinite(passenger.accuracy) ||
+    passenger.accuracy < 0 ||
+    passenger.accuracy > GPS_MAX_ACCURACY_M
+  ) {
+    return {
+      ok: false,
+      error: "GPS accuracy is too low. Please retry."
+    };
+  }
+
+  const distance = distanceMeters(
+    passenger.lat,
+    passenger.lng,
+    stop.lat,
+    stop.lng
+  );
+
+  if (distance > STOP_RADIUS_M) {
+    return {
+      ok: false,
+      error: "You must be within 150 metres of the selected stop."
+    };
+  }
+
+  return {
+    ok: true,
+    passengerToStop: Math.round(distance)
   };
 }

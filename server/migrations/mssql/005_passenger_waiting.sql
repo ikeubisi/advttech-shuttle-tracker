@@ -1,0 +1,22 @@
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET NUMERIC_ROUNDABORT OFF;
+SET XACT_ABORT ON;
+
+IF OBJECT_ID('dbo.passenger_waiting', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.passenger_waiting (
+        id INT IDENTITY(1,1) PRIMARY KEY,
+        user_id INT NOT NULL REFERENCES dbo.users(id),
+        stop_id INT NOT NULL REFERENCES dbo.stops(id),
+        checked_in_at DATETIME2(3) NOT NULL
+            DEFAULT SYSUTCDATETIME(),
+        expires_at DATETIME2(3) NOT NULL
+            DEFAULT DATEADD(minute, 30, SYSUTCDATETIME()),
+        CONSTRAINT UQ_passenger_waiting_user UNIQUE (user_id)
+    );
+END;

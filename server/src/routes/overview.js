@@ -1,3 +1,4 @@
+import { getMapJourney } from "../services/map-journey.js";
 export function registerOverviewRoutes(
   app,
   { auth, wrap, pool, getBoardingOverview },
@@ -23,6 +24,7 @@ ORDER BY l.created_at DESC, l.id DESC
         ),
       ]);
       const gps = location.rows[0] || null;
+      const mapJourney = await getMapJourney(pool);
       res.json({
         route: route.rows[0] || null,
         stops: stops.rows,
@@ -33,6 +35,7 @@ ORDER BY l.created_at DESC, l.id DESC
             ? gps
             : null,
         lastGps: gps,
+        ...mapJourney,
         ...(await getBoardingOverview(req.user)),
       });
     }),

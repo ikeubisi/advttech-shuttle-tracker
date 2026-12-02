@@ -20,9 +20,9 @@ const initial = [
 ];
 const shuttleIcon = L.divIcon({
   className: "shuttle-gps-marker",
-  html: '<div class="quantum-map-marker"><span>🚐</span><small>QUANTUM</small></div>',
-  iconSize: [76, 52],
-  iconAnchor: [38, 26],
+  html: '<div class="quantum-map-marker"><span>&#128656;</span></div>',
+  iconSize: [38, 26],
+  iconAnchor: [19, 13],
 });
 function FixMapSize() {
   const map = useMap();
@@ -64,6 +64,20 @@ export default function ShuttleMap({ data }) {
       Number.isFinite(Number(s.lng)),
   );
   const gps = data?.location;
+  const journey = data?.journey;
+  const journeyColor = journey?.color === "#dc2626"
+    ? "#dc2626"
+    : journey?.color === "#2563eb"
+      ? "#2563eb"
+      : "#64748b";
+
+  const activeShuttleIcon = React.useMemo(() =>
+    L.divIcon({
+      className: "shuttle-gps-marker",
+      html: `<div class="quantum-map-marker" style="background:${journeyColor}"><span>&#128656;</span></div>`,
+      iconSize: [38, 26],
+      iconAnchor: [19, 13],
+    }), [journeyColor]);
   const center = gps
     ? [Number(gps.lat), Number(gps.lng)]
     : stops.length
@@ -123,7 +137,7 @@ export default function ShuttleMap({ data }) {
         {trail.length > 1 && (
           <Polyline
             positions={trail}
-            pathOptions={{ color: "#12a66a", weight: 6, opacity: 0.8 }}
+            pathOptions={{ color: journeyColor, weight: 6, opacity: 0.9 }}
           />
         )}
         {stops
@@ -140,7 +154,7 @@ export default function ShuttleMap({ data }) {
         {gps && (
           <Marker
             position={[Number(gps.lat), Number(gps.lng)]}
-            icon={shuttleIcon}
+            icon={activeShuttleIcon}
           >
             <Popup>
               {gps ? "Live shuttle" : "Awaiting GPS - placeholder only"} -{" "}

@@ -1,7 +1,7 @@
 import { completeTripAtDestination } from "../services/trip-completion.js";
 import { Router } from "express";
 import { pool } from "../database/db.js";
-import { verifyGps, validCoordinates } from "../services/boarding-gps.js";
+import { verifyGps, validCoordinates, verifyPassengerStop } from "../services/boarding-gps.js";
 import { linkTripToActiveVisit } from "../services/link-trip-to-visit.js";
 
 export const boardingRouter = Router();
@@ -138,7 +138,12 @@ boardingRouter.post("/board", passengerOnly, asyncHandler(async (req, res, next)
       return res.status(409).json({ error: verification.error });
     }
 
-    const active = await client.query(
+    await client.query(`
+      SELECT id FROM dbo.users WITH (UPDLOCK, HOLDLOCK)
+      WHERE id=@p1
+    `, [req.user.id]);
+
+const active = await client.query(
       `
       SELECT TOP (1) id FROM passenger_boardings
       WHERE user_id=@p1 AND exited_at IS NULL
@@ -227,7 +232,12 @@ boardingRouter.post("/board", passengerOnly, asyncHandler(async (req, res, next)
       [req.user.id, stop.id, destinationResult.rows[0].id, tripKey],
     );
 
-    await client.query("COMMIT");
+    await client.query(`
+      DELETE FROM dbo.passenger_waiting
+      WHERE user_id=@p1
+    `, [req.user.id]);
+
+await client.query("COMMIT");
 
     res.status(201).json({
       ok: true,
@@ -424,6 +434,80 @@ boardingRouter.post("/exit", passengerOnly, asyncHandler(async (req, res, next) 
       });
     }
 
+    throw error;
+  } finally {
+    await client.release();
+  }
+}));
+
+
+boardingRouter.post("/check-in", passengerOnly, asyncHandler(async (req, res) => {
+  const passenger = gpsInput(req.body);
+  const stopId = Number(req.body?.stopId);
+
+  if (!passenger || ![1, 2].includes(stopId)) {
+    return res.status(400).json({
+      error: "Invalid check-in request"
+    });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const stop = await stopById(client, stopId);
+
+    const verification = verifyPassengerStop({
+      passenger,
+      stop
+    });
+
+    if (!verification.ok) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        error: verification.error
+      });
+    }
+
+    await client.query(`
+      SELECT id FROM dbo.users WITH (UPDLOCK, HOLDLOCK)
+      WHERE id=@p1
+    `, [req.user.id]);
+
+    const onboard = await client.query(`
+      SELECT TOP (1) id
+      FROM dbo.passenger_boardings
+      WHERE user_id=@p1 AND exited_at IS NULL
+    `, [req.user.id]);
+
+    if (onboard.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        error: "You are already onboard"
+      });
+    }
+
+    await client.query(`
+      DELETE FROM dbo.passenger_waiting
+      WHERE user_id=@p1
+    `, [req.user.id]);
+
+    await client.query(`
+      INSERT INTO dbo.passenger_waiting
+        (user_id, stop_id)
+      VALUES (@p1, @p2)
+    `, [req.user.id, stopId]);
+
+    await client.query("COMMIT");
+
+    res.status(201).json({
+      ok: true,
+      message: "Check-in successful. You are waiting for the shuttle."
+    });
+
+  } catch (error) {
+    await client.query("ROLLBACK");
     throw error;
   } finally {
     await client.release();

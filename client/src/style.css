@@ -1322,3 +1322,23 @@ body {
     font-size: 29px;
   }
 }
+
+/* Compact shuttle GPS marker */
+.shuttle-gps-marker {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.quantum-map-marker {
+  width: 38px;
+  height: 26px;
+  border-radius: 8px;
+  border: 2px solid white;
+  box-sizing: border-box;
+}
+
+.shuttle-gps-marker span {
+  font-size: 19px;
+  line-height: 1;
+}
