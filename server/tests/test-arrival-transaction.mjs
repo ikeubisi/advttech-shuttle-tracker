@@ -1,5 +1,5 @@
-﻿import assert from 'node:assert/strict';
-import { processStopArrivalTransaction } from './src/services/arrival-transaction.js';
+import assert from 'node:assert/strict';
+import { processStopArrivalTransaction } from '../src/services/arrival-transaction.js';
 
 function makePool(fail = false) {
   const commands = [];

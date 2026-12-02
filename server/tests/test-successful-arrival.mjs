@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { processStopArrival } from './src/services/process-stop-arrival.js';
+import { processStopArrival } from '../src/services/process-stop-arrival.js';
 
 const now = Date.now();
 const stop = { id: 2, route_id: 1, lat: -26.1000, lng: 28.0500 };

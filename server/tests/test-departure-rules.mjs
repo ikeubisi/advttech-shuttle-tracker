@@ -1,9 +1,9 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import {
   calculateDepartureState,
   WAITING_MINUTES,
   PASSENGER_THRESHOLD,
-} from './src/services/departure-rules.js';
+} from '../src/services/departure-rules.js';
 
 const now = Date.now();
 const arrivedAt = new Date(now - 5 * 60_000).toISOString();

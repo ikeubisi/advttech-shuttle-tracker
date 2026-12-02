@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { resolveCompanyRole } from "./src/routes/auth.js";
+import { resolveCompanyRole } from "../src/routes/auth.js";
 
 assert.equal(resolveCompanyRole(["Shuttle.Driver"]), "driver");
 assert.equal(resolveCompanyRole(["Shuttle.Passenger"]), "passenger");

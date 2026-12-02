@@ -2,7 +2,7 @@ import { registerAuthRoutes } from "./routes/auth.js";
 import { registerOverviewRoutes } from "./routes/overview.js";
 import { registerDriverRoutes } from "./routes/driver.js";
 
-import { getBoardingOverview } from "./boarding-overview.js";
+import { getBoardingOverview } from "./services/boarding-overview.js";
 import { boardingRouter } from "./boarding-routes.js";
 import "dotenv/config";
 import express from "express";
@@ -11,7 +11,7 @@ import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
 
 import crypto from "node:crypto";
-import { pool } from "./db.js";
+import { pool } from "./database/db.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 const app = express();

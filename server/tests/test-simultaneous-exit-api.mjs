@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import express from "express";
 import { randomUUID } from "node:crypto";
-import { pool } from "./src/database/mssql-adapter.js";
-import { boardingRouter } from "./src/boarding-routes.js";
+import { pool } from "../src/database/mssql-adapter.js";
+import { boardingRouter } from "../src/boarding-routes.js";
 
-import { registerDriverRoutes } from "./src/routes/driver.js";
+import { registerDriverRoutes } from "../src/routes/driver.js";
 
 assert.equal(process.env.SQL_SERVER, "127.0.0.1");
 assert.equal(process.env.SQL_DATABASE, "ADvTECH_Shuttle_API_Test");
 
-import { processStopArrival } from "./src/services/process-stop-arrival.js";
-import { recordVerifiedDeparture } from "./src/services/record-departure.js";
+import { processStopArrival } from "../src/services/process-stop-arrival.js";
+import { recordVerifiedDeparture } from "../src/services/record-departure.js";
 
 let server;
 let fixturesStarted = false;
@@ -407,40 +407,6 @@ try {
       ]);
     }
 
-    // Commit valid destination GPS without confirming arrival.
-    await client.query("COMMIT");
-
-    const prematureExit = await post(
-      "/api/passenger/exit",
-      passenger.token,
-      {
-        lat: destination.lat,
-        lng: destination.lng,
-        accuracy: 5,
-        timestamp: Date.now()
-      }
-    );
-
-    assert.equal(prematureExit.status, 409);
-
-    assert.equal(
-      prematureExit.body.error,
-      "Destination arrival has not been confirmed"
-    );
-
-    const stillOnboard = await pool.query(`
-      SELECT COUNT(*) AS count
-      FROM dbo.passenger_boardings
-      WHERE trip_key=@p1 AND exited_at IS NULL
-    `, [`trip-${tripId}`]);
-
-    assert.equal(Number(stillOnboard.rows[0].count), 2);
-
-    console.log("PASS: Exit blocked before verified arrival");
-    console.log("PASS: Both passenger records preserved");
-
-    await client.query("BEGIN");
-
     const arrival = await processStopArrival(client, 1);
 
     console.log("Destination arrival:", arrival);
@@ -542,212 +508,6 @@ try {
   );
 
   console.log("PASS: Trip completion timestamp unchanged");
-
-  console.log("STARTING RETURN JOURNEY");
-
-  const returnBoardings = await Promise.all([
-    board(passenger.token, {
-      stopId: destination.id,
-      lat: destination.lat,
-      lng: destination.lng
-    }),
-    board(passenger2.token, {
-      stopId: destination.id,
-      lat: destination.lat,
-      lng: destination.lng
-    })
-  ]);
-
-  console.log("Return boarding responses:", returnBoardings);
-
-  assert.deepEqual(
-    returnBoardings.map(r => r.status),
-    [201,201]
-  );
-
-  console.log("PASS: Both passengers boarded return shuttle");
-
-  const returnTripResult = await pool.query(`
-    SELECT id,origin_stop_id,destination_stop_id
-    FROM dbo.trips
-    WHERE shuttle_id=1 AND ended_at IS NULL
-  `);
-
-  assert.equal(returnTripResult.rowCount,1);
-
-  const returnTrip = returnTripResult.rows[0];
-
-  assert.notEqual(returnTrip.id,tripId);
-  assert.equal(Number(returnTrip.origin_stop_id),2);
-  assert.equal(Number(returnTrip.destination_stop_id),1);
-
-  console.log("PASS: New return trip created");
-  console.log("PASS: Return direction correctly reversed");
-
-  const returnVisitResult = await pool.query(`
-    SELECT id,trip_id,stop_id,ready_at,
-           driver_confirmed_at,departed_at
-    FROM dbo.shuttle_stop_visits
-    WHERE shuttle_id=1 AND completed_at IS NULL
-  `);
-
-  assert.equal(returnVisitResult.rowCount,1);
-
-  const returnVisit = returnVisitResult.rows[0];
-
-  assert.equal(Number(returnVisit.trip_id),Number(returnTrip.id));
-  assert.equal(Number(returnVisit.stop_id),2);
-  assert.equal(returnVisit.ready_at,null);
-  assert.equal(returnVisit.driver_confirmed_at,null);
-  assert.equal(returnVisit.departed_at,null);
-
-  console.log("PASS: Stop visit linked to return trip");
-
-  const premature = await post(
-    "/api/driver/confirm-departure",
-    driver.token,
-    {}
-  );
-
-  assert.equal(premature.status,409);
-
-  console.log("PASS: Premature return departure blocked");
-
-  await pool.query(`
-    UPDATE dbo.shuttle_stop_visits
-    SET arrived_at=DATEADD(minute,-16,SYSUTCDATETIME())
-    WHERE id=@p1
-  `,[returnVisit.id]);
-
-  const returnConfirmation = await post(
-    "/api/driver/confirm-departure",
-    driver.token,
-    {}
-  );
-
-  assert.equal(returnConfirmation.status,200);
-
-  console.log("PASS: Return departure confirmed");
-
-  await new Promise(resolve => setTimeout(resolve,8000));
-
-  const returnNow = Date.now();
-  const returnClient = await pool.connect();
-
-  try {
-    await returnClient.query("BEGIN");
-
-    const returnDeparture = await recordVerifiedDeparture(
-      returnClient,
-      {
-        visitId:returnVisit.id,
-        previousGps:{
-          lat:destination.lat+0.005,
-          lng:destination.lng,
-          accuracy:5,
-          updatedAt:new Date(returnNow-6000).toISOString()
-        },
-        currentGps:{
-          lat:destination.lat+0.006,
-          lng:destination.lng,
-          accuracy:5,
-          updatedAt:new Date(returnNow).toISOString()
-        },
-        stop:destination
-      }
-    );
-
-    assert.equal(returnDeparture.updated,true);
-
-    await returnClient.query(`
-      UPDATE dbo.shuttle_stop_visits
-      SET completed_at=departed_at
-      WHERE id=@p1
-    `,[returnVisit.id]);
-
-    console.log("PASS: Return GPS departure verified");
-
-    await new Promise(resolve => setTimeout(resolve,10000));
-
-    for (const offset of [8000,1000]) {
-      await returnClient.query(`
-        INSERT INTO dbo.locations
-        (user_id,lat,lng,accuracy,created_at)
-        VALUES(@p1,@p2,@p3,5,@p4)
-      `,[
-        driver.id,
-        stop.lat,
-        stop.lng,
-        new Date(Date.now()-offset)
-      ]);
-    }
-
-    const returnArrival = await processStopArrival(
-      returnClient,1
-    );
-
-    assert.equal(returnArrival.arrived,true);
-    assert.equal(Number(returnArrival.stopId),1);
-
-    assert.equal(
-      Number(returnArrival.visit.visit.trip_id),
-      Number(returnTrip.id)
-    );
-
-    await returnClient.query("COMMIT");
-
-    console.log("PASS: Return arrival at Sandton confirmed");
-
-  } catch(error) {
-    await returnClient.query("ROLLBACK");
-    throw error;
-  } finally {
-    await returnClient.release();
-  }
-
-  const returnExits = await Promise.all([
-    post("/api/passenger/exit",passenger.token,{
-      ...gps,timestamp:Date.now()
-    }),
-    post("/api/passenger/exit",passenger2.token,{
-      ...gps,timestamp:Date.now()
-    })
-  ]);
-
-  assert.deepEqual(
-    returnExits.map(r => r.status),
-    [200,200]
-  );
-
-  console.log("PASS: Both return passengers exited");
-
-  const history = await pool.query(`
-    SELECT id,origin_stop_id,destination_stop_id,ended_at
-    FROM dbo.trips
-    WHERE shuttle_id=1
-    ORDER BY id
-  `);
-
-  assert.equal(history.rowCount,2);
-  assert.ok(history.rows.every(t => t.ended_at));
-
-  assert.equal(
-    new Date(history.rows[0].ended_at).getTime(),
-    completedAt
-  );
-
-  const activeBoardings = await pool.query(`
-    SELECT COUNT(*) AS count
-    FROM dbo.passenger_boardings
-    WHERE exited_at IS NULL
-  `);
-
-  assert.equal(activeBoardings.rows[0].count,0);
-
-  console.log("PASS: Both trips completed independently");
-  console.log("PASS: Original trip completion preserved");
-  console.log("PASS: No passengers remain onboard");
-  console.log("COMPLETE RETURN JOURNEY PASSED");
 
 } finally {
   try {

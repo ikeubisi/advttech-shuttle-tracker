@@ -1,5 +1,5 @@
-﻿import assert from 'node:assert/strict';
-import { detectStopArrival } from './src/services/stop-arrival.js';
+import assert from 'node:assert/strict';
+import { detectStopArrival } from '../src/services/stop-arrival.js';
 
 const now = Date.now();
 

@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import express from "express";
 import { randomUUID } from "node:crypto";
-import { pool } from "./src/database/mssql-adapter.js";
-import { boardingRouter } from "./src/boarding-routes.js";
+import { pool } from "../src/database/mssql-adapter.js";
+import { boardingRouter } from "../src/boarding-routes.js";
 
-import { registerDriverRoutes } from "./src/routes/driver.js";
+import { registerDriverRoutes } from "../src/routes/driver.js";
 
 assert.equal(process.env.SQL_SERVER, "127.0.0.1");
 assert.equal(process.env.SQL_DATABASE, "ADvTECH_Shuttle_API_Test");
 
-import { processStopArrival } from "./src/services/process-stop-arrival.js";
-import { recordVerifiedDeparture } from "./src/services/record-departure.js";
+import { processStopArrival } from "../src/services/process-stop-arrival.js";
+import { recordVerifiedDeparture } from "../src/services/record-departure.js";
 
 let server;
 let fixturesStarted = false;

@@ -1,5 +1,5 @@
-﻿import assert from 'node:assert/strict';
-import { detectTripDirection } from './src/trip-direction.js';
+import assert from 'node:assert/strict';
+import { detectTripDirection } from '../src/services/trip-direction.js';
 
 const stops = [
   { id: 1, name: 'Sandton Gautrain Station' },

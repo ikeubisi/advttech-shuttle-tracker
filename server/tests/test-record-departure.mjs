@@ -1,5 +1,5 @@
-﻿import assert from 'node:assert/strict';
-import { recordVerifiedDeparture } from './src/services/record-departure.js';
+import assert from 'node:assert/strict';
+import { recordVerifiedDeparture } from '../src/services/record-departure.js';
 
 const now = Date.now();
 const stop = { lat: -26.1076, lng: 28.0567 };

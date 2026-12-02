@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import express from "express";
 import { randomUUID } from "node:crypto";
-import { pool } from "./src/database/mssql-adapter.js";
-import { boardingRouter } from "./src/boarding-routes.js";
+import { pool } from "../src/database/mssql-adapter.js";
+import { boardingRouter } from "../src/boarding-routes.js";
 
 let server;
 let fixturesStarted = false;

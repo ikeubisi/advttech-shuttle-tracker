@@ -1,7 +1,7 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { pool } from "./src/db.js";
-import { processStopArrival } from "./src/services/process-stop-arrival.js";
+import { pool } from "../src/database/db.js";
+import { processStopArrival } from "../src/services/process-stop-arrival.js";
 
 let client;
 

@@ -1,5 +1,5 @@
-﻿import assert from 'node:assert/strict';
-import { checkTripSafety } from './src/services/trip-safety.js';
+import assert from 'node:assert/strict';
+import { checkTripSafety } from '../src/services/trip-safety.js';
 
 const trip = {
   id: 1,

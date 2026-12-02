@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { processDriverArrivals } from './src/services/driver-arrival.js';
+import { processDriverArrivals } from '../src/services/driver-arrival.js';
 
 const now = Date.now();
 const queries = [];

@@ -1,5 +1,5 @@
-﻿import assert from "node:assert/strict";
-import { pool } from "./src/db.js";
+import assert from "node:assert/strict";
+import { pool } from "../src/database/db.js";
 
 let client;
 

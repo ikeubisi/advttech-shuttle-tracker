@@ -1,9 +1,9 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { pool } from "./src/db.js";
-import { getDepartureState } from "./src/services/departure-state.js";
-import { recordVerifiedDeparture } from "./src/services/record-departure.js";
-import { linkTripToActiveVisit } from "./src/services/link-trip-to-visit.js";
+import { pool } from "../src/database/db.js";
+import { getDepartureState } from "../src/services/departure-state.js";
+import { recordVerifiedDeparture } from "../src/services/record-departure.js";
+import { linkTripToActiveVisit } from "../src/services/link-trip-to-visit.js";
 
 let client;
 

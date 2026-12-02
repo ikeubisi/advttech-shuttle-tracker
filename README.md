@@ -103,7 +103,7 @@ Without company Entra configuration, sign-in is disabled.
 
 ## Verification and Handover
 
-Run all server test-*.mjs files against the designated
+Run all server/tests/test-*.mjs files against the designated
 local development and isolated API test databases.
 
 Before production deployment, complete:

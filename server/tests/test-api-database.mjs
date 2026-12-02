@@ -1,5 +1,5 @@
-﻿import assert from "node:assert/strict";
-import { pool } from "./src/database/mssql-adapter.js";
+import assert from "node:assert/strict";
+import { pool } from "../src/database/mssql-adapter.js";
 
 try {
   const result = await pool.query(`
