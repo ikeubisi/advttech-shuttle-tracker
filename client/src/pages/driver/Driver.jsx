@@ -178,6 +178,36 @@ export default function Driver({ data, reload }) {
       <DeparturePanel reload={reload} />
 
       <section className="panel" style={{ marginTop: 20 }}>
+        <h3>Passengers Waiting</h3>
+        <p>Passengers checked in at designated stops.</p>
+
+        {!data?.waitingByStop?.length ? (
+          <p>Waiting passenger information unavailable.</p>
+        ) : (
+          data.waitingByStop.map((stop) => (
+            <div key={stop.stopId} style={{
+              padding: 16,
+              marginBottom: 10,
+              background: "#f1f5f9",
+              borderRadius: 10,
+              color: "#0f172a"
+            }}>
+              <strong>{stop.stopName}</strong>
+              <div style={{
+                fontSize: 30,
+                fontWeight: 800,
+                color: "#073c83"
+              }}>
+                {stop.waitingCount}
+              </div>
+              <small>Passengers waiting for collection</small>
+            </div>
+          ))
+        )}
+      </section>
+
+
+      <section className="panel" style={{ marginTop: 20 }}>
         <h3>Passengers On Board ({data?.counts?.onboard ?? 0})</h3>
         <p>Registered passengers currently travelling on your shuttle.</p>
 
